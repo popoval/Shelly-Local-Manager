@@ -1,6 +1,9 @@
 # Changelog
 AI-generated documentation and code by ChatGPT; project direction by @popoval.
 
+## 0.1.0
+Initial public-release candidate prepared from RC.1; user confirms restart, mobile layout and batch operation testing. HACS end-to-end validation and public release pending. No new functionality.
+
 ## 0.1.0-rc.1
 AI-generated security hardening: server-side eligibility checks, firmware offer confirmation, scan bounds and throttling, stricter identity validation, privacy and security documentation. Live retest pending.
 

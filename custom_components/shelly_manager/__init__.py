@@ -285,7 +285,7 @@ async def async_setup_entry(hass, entry):
     hass.data[DOMAIN] = inventory
     from homeassistant.components import panel_custom
     await panel_custom.async_register_panel(hass, frontend_url_path=DOMAIN, webcomponent_name="shelly-manager-panel",
-        sidebar_title="Shelly Local Manager", sidebar_icon="mdi:chip", module_url="/shelly_manager_panel.js?v=0.1.0-rc.1", require_admin=True)
+        sidebar_title="Shelly Local Manager", sidebar_icon="mdi:chip", module_url="/shelly_manager_panel.js?v=0.1.0", require_admin=True)
     entry.async_on_unload(async_track_time_interval(hass, inventory.tick, timedelta(seconds=30)))
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     inventory.task = hass.async_create_task(inventory.tick())
