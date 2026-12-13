@@ -6,7 +6,7 @@
 
 Unofficial, local-first Shelly inventory and management for Home Assistant. The long-term goal is operation without cloud or device internet access; native firmware updates currently still require device internet access. Not affiliated with Shelly, Home Assistant or Ubiquiti.
 
-## Beta candidate 0.1.0-beta.8
+## Release candidate 0.1.0-rc.1
 - Admin-only sidebar panel in English and Norwegian.
 - Shelly device registry inventory and local admin links.
 - Optional UniFi device tracker matching by MAC; online status is independent from HA availability.
@@ -17,7 +17,7 @@ Unofficial, local-first Shelly inventory and management for Home Assistant. The 
 - Unknown admin values display diagnostic reasons, such as authentication, timeout, unsupported endpoint or missing configuration data.
 
 ## Install for testing
-This is a beta candidate, not a production release. Full Home Assistant validation is pending. Copy custom_components/shelly_manager to HA's config/custom_components directory, restart HA, then add Shelly Local Manager under Settings > Devices & services. HACS requires a public repository. While this repository is private, install manually using GitHub ZIP download or a Git clone. Do not publish until live tests and review are complete. Enable network-client tracking in the official UniFi Network integration for optional matching. Configure only networks you own or administer, using comma-separated RFC1918 IPv4 CIDRs (maximum 1024 addresses). The admin panel offers a manual scan; ordinary refresh checks known candidates. Local admin links require browser network access to the device. Change scan scope under the integration’s Configure options.
+This is a release candidate, not a production release. Full Home Assistant validation is pending. Copy custom_components/shelly_manager to HA's config/custom_components directory, restart HA, then add Shelly Local Manager under Settings > Devices & services. HACS requires a public repository. While this repository is private, install manually using GitHub ZIP download or a Git clone. Do not publish until live tests and review are complete. Enable network-client tracking in the official UniFi Network integration for optional matching. Configure only networks you own or administer, using comma-separated RFC1918 IPv4 CIDRs (maximum 1024 addresses). The admin panel offers a manual scan; ordinary refresh checks known candidates. Local admin links require browser network access to the device. Change scan scope under the integration’s Configure options.
 
 ## Limitations
 The experimental UniFi adapter reads existing controller client data even for disabled trackers, with enabled trackers as a fallback. Internal HA APIs may change; live validation is pending. AP MAC and VLAN are shown when UniFi supplies them; DHCP reservation and AP name metadata are shown when available. IP mode is read separately from the device; protected or ambiguous configurations may be unknown. Network metadata has received initial live testing. Sleeping and unreachable devices cannot be confirmed over HTTP. Unknown is not offline. Inventory is cached and refreshed in the background every 30 seconds; known devices are probed every five minutes and Shelly-like UniFi clients every 15 minutes. Full scans are manual. Live testing is partial; automated tests cover isolated helpers and mocked admin safety checks. Stored inventory remains after integration unload.
@@ -36,3 +36,6 @@ Admin-only configuration audit and explicit confirmed batches (maximum 30 device
 
 ## Beta 7 stability
 Admin config reads use one aggregate settings request per verified device, at most three concurrently; inventory probes use at most six. Admin refresh is throttled to 60 seconds. Network timeouts trigger a 60-second cooldown; HTTP 429 and authentication failures trigger a five-minute shared cooldown. Affected devices alone are rechecked after a batch. Existing HA RPC configuration cache is a best-effort, read-only fallback, explicitly marked as not freshly verified; cloud writes still require direct verification. No credentials are copied. Firmware 2.x BLE automatic scanning is distinguished from missing configuration. Internal HA API compatibility needs live testing.
+
+## RC.1 security hardening
+Server-side eligibility checks require an audited device and reverified identity. Cloud changes re-read the setting before writing. Firmware confirmation includes the offered version; the offer and update entity are checked again before installing. When specific-version support is available, the version is passed to HA; otherwise HA installs its current latest offer, so a small race remains. Manual inventory refresh/scan is limited to once per minute; the combined scan is capped at 1024 private IPv4 addresses, prioritizing known devices and Shelly-like UniFi clients. Explicit subnet scans use configured networks. See [SECURITY.md](SECURITY.md) and [privacy](docs/PRIVACY.md).

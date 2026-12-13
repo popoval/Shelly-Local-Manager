@@ -42,3 +42,38 @@ class AdminTests(unittest.IsolatedAsyncioTestCase):
             await self.admin.execute(None,None,"arbitrary_rpc",["a"])
         with self.assertRaises(ValueError):
             await self.admin.execute(None,None,"cloud_off",["a","a"])
+
+    def sample_inventory(self, source="device", cloud=True):
+        mac="aabbccddeeff"
+        row={"mac":mac,"ip":"192.168.1.10","verified_ip":"192.168.1.10"}
+        audit={"mac":mac,"ip":row["ip"],"reachable":True,"source":source,"cloud":cloud}
+        return mac,types.SimpleNamespace(snapshot=[row],admin_rows=[audit],cooldown={})
+
+    async def test_cache_only_cloud_rejected(self):
+        mac,inv=self.sample_inventory("ha_cache")
+        with patch.object(self.admin,"verified",AsyncMock(return_value=("192.168.1.10",{"generation":3}))), patch.object(self.admin,"linked",return_value=(None,[])), patch.object(self.admin,"read_json",AsyncMock()) as request:
+            result=await self.admin.execute(None,inv,"cloud_off",[mac])
+            self.assertEqual(result[0]["status"],"failed")
+            request.assert_not_called()
+
+    async def test_fresh_cloud_state_must_match(self):
+        mac,inv=self.sample_inventory()
+        with patch.object(self.admin,"verified",AsyncMock(return_value=("192.168.1.10",{"generation":3}))), patch.object(self.admin,"linked",return_value=(None,[])), patch.object(self.admin,"read_json",AsyncMock(return_value={"enable":False})) as request:
+            result=await self.admin.execute(None,inv,"cloud_off",[mac])
+            self.assertEqual(result[0]["status"],"failed")
+            request.assert_awaited_once_with(None,"192.168.1.10","/rpc/Cloud.GetConfig")
+
+    async def test_firmware_version_confirmation_required(self):
+        mac,inv=self.sample_inventory()
+        with self.assertRaises(ValueError):
+            await self.admin.execute(None,inv,"firmware",[mac])
+
+    async def test_changed_firmware_offer_rejected(self):
+        mac,inv=self.sample_inventory()
+        old={"entity_id":"update.test","available":True,"supported":True,"busy":False,"latest":"2.2.0"}
+        inv.admin_rows[0]["updates"]=[old]
+        hass=types.SimpleNamespace(services=types.SimpleNamespace(async_call=AsyncMock()))
+        with patch.object(self.admin,"verified",AsyncMock(return_value=("192.168.1.10",{"generation":3}))), patch.object(self.admin,"linked",return_value=(None,[{**old,"latest":"2.2.1"}])):
+            result=await self.admin.execute(hass,inv,"firmware",[mac],{mac:"2.2.0"})
+            self.assertEqual(result[0]["status"],"failed")
+            hass.services.async_call.assert_not_awaited()

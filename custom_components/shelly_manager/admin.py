@@ -41,6 +41,8 @@ def failure_reason(exc):
     if isinstance(exc, ClientError):
         return "connection"
     message = str(exc)
+    if message in ("Device is not eligible; refresh administration","Cloud setting not eligible","Cloud setting changed or unknown; refresh","Firmware offer changed; confirm again","Firmware audit changed; confirm again","Device cooling down; try again later"):
+        return message
     if message == "HTTP 429":
         return "rate_limited"
     if message in ("HTTP 401", "HTTP 403"):
@@ -70,7 +72,7 @@ def linked(hass, mac):
                     if state and state.attributes.get("device_class")=="firmware":
                         a=state.attributes
                         updates.append(dict(entity_id=e.entity_id,installed=a.get("installed_version"),latest=a.get("latest_version"),
-                                            known=state.state in ("on","off"),available=state.state=="on",busy=bool(a.get("in_progress")),title=a.get("title"),supported=bool(a.get("supported_features",0)&1)))
+                                            known=state.state in ("on","off"),available=state.state=="on",busy=bool(a.get("in_progress")),title=a.get("title"),supported=bool(a.get("supported_features",0)&1),specific_version=bool(a.get("supported_features",0)&2)))
             return entry,updates
     return None,[]
 
@@ -195,9 +197,14 @@ async def inspect(hass, rows, cooldown):
         return out
     return await asyncio.gather(*(one(r) for r in rows))
 
-async def execute(hass, inventory, action, macs):
+async def execute(hass, inventory, action, macs, versions=None):
     if action not in ACTIONS or not 1<=len(macs)<=MAX_BATCH or len(set(macs))!=len(macs):
         raise ValueError("Invalid batch")
+    if any(mac_key(mac)!=mac for mac in macs):
+        raise ValueError("Invalid MAC address")
+    versions=versions or {}
+    if action=="firmware" and (set(versions)!=set(macs) or any(not isinstance(v,str) or not 1<=len(v)<=128 for v in versions.values())):
+        raise ValueError("Firmware versions must be confirmed")
     session=async_get_clientsession(hass)
     results=[]
     for mac in macs:
@@ -208,10 +215,20 @@ async def execute(hass, inventory, action, macs):
                 raise ValueError("Unknown device")
             if inventory.cooldown.get(row.get("verified_ip"),0)>monotonic():
                 raise ValueError("Device cooling down; try again later")
+            audited=next((r for r in inventory.admin_rows if r["mac"]==mac),None)
+            if not audited or not audited.get("reachable") or audited.get("ip")!=row.get("ip") or row.get("ip")!=row.get("verified_ip"):
+                raise ValueError("Device is not eligible; refresh administration")
             ip,info=await verified(session,row)
             entry,updates=linked(hass,mac)
             if action in ("cloud_off","cloud_on"):
                 target=action=="cloud_on"
+                if audited.get("source")!="device" or audited.get("cloud") is not (not target):
+                    raise ValueError("Cloud setting not eligible")
+                path="/settings/cloud" if info["generation"]==1 else "/rpc/Cloud.GetConfig"
+                key="enabled" if info["generation"]==1 else "enable"
+                current=boolean((await read_json(session,ip,path)).get(key))
+                if current is not (not target):
+                    raise ValueError("Cloud setting changed or unknown; refresh")
                 if info["generation"]==1:
                     await read_json(session,ip,"/settings/cloud?enabled="+str(target).lower())
                     actual=boolean((await read_json(session,ip,"/settings/cloud")).get("enabled"))
@@ -223,6 +240,8 @@ async def execute(hass, inventory, action, macs):
                 item.update(status="verified")
             elif action=="proxy_passive":
                 mode=proxy_mode(entry)
+                if audited.get("proxy")!="disabled":
+                    raise ValueError("Proxy not eligible; refresh administration")
                 if mode is None:
                     raise ValueError("Proxy support not confirmed")
                 if mode!="disabled":
@@ -236,7 +255,15 @@ async def execute(hass, inventory, action, macs):
                 if len(eligible)!=1:
                     raise ValueError("Exactly one eligible firmware update required")
                 u=eligible[0]
-                await hass.services.async_call("update","install",{"entity_id":u["entity_id"]},blocking=True)
+                if u["latest"]!=versions[mac]:
+                    raise ValueError("Firmware offer changed; confirm again")
+                audited_updates=[x for x in audited.get("updates",[]) if x.get("available") and x.get("supported") and not x.get("busy") and x.get("latest")]
+                if len(audited_updates)!=1 or audited_updates[0]["entity_id"]!=u["entity_id"] or audited_updates[0]["latest"]!=versions[mac]:
+                    raise ValueError("Firmware audit changed; confirm again")
+                payload={"entity_id":u["entity_id"]}
+                if u.get("specific_version"):
+                    payload["version"]=versions[mac]
+                await hass.services.async_call("update","install",payload,blocking=True)
                 # Do not assume the service call means firmware finished.
                 deadline=asyncio.get_running_loop().time()+300
                 while asyncio.get_running_loop().time()<deadline:
@@ -256,5 +283,7 @@ async def execute(hass, inventory, action, macs):
             item.update(detail="Operation failed; see HA logs")
         results.append(item)
         if action=="firmware" and item["status"]!="verified":
+            for remaining in macs[len(results):]:
+                results.append({"mac":remaining,"status":"skipped","detail":"Previous firmware operation not verified"})
             break
     return results

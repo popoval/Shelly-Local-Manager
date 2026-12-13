@@ -17,7 +17,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_time_interval
 from .unifi import cached_clients
 from .network_mode import select_ip_mode
-from .inventory import mac_key, local_ip, scan_ips, shelly_identity
+from .inventory import mac_key, local_ip, scan_ips, shelly_identity, bounded_candidates
 
 DOMAIN = "shelly_manager"
 _LOGGER = logging.getLogger(__name__)
@@ -38,6 +38,7 @@ class Inventory:
         self.admin_task = None
         self.admin_checked = -1000000
         self.cooldown = {}
+        self.last_manual = -1000000
 
     async def load(self):
         self.rows = await self.store.async_load() or {}
@@ -60,10 +61,14 @@ class Inventory:
         except Exception:
             _LOGGER.exception("Background inventory refresh failed")
 
-    async def refresh(self, scan=False, probe=True, discover=False):
+    async def refresh(self, scan=False, probe=True, discover=False, manual=False):
         async with self.lock:
             if self.admin_lock.locked():
                 return self.snapshot
+            if manual:
+                if monotonic()-self.last_manual < 60:
+                    return self.snapshot
+                self.last_manual=monotonic()
             hass = self.hass
             registry = dr.async_get(hass)
             entities = er.async_get(hass)
@@ -89,6 +94,7 @@ class Inventory:
                     if ip and not row.get("ip"):
                         row["ip"] = ip
             candidates = {r["ip"] for r in self.rows.values() if local_ip(r.get("ip"))}
+            hinted=set()
             trackers = {}
             if self.settings.get("use_unifi"):
                 for entity in entities.entities.values():
@@ -104,7 +110,7 @@ class Inventory:
                         continue
                     trackers[mac] = (state, ip)
                     if ip and state.state == "home" and (mac in self.rows or "shelly" in str(a.get("host_name","")).lower() or "shelly" in state.name.lower() or "shelly" in str(a.get("oui", "")).lower()):
-                        candidates.add(ip)
+                        (candidates if mac in self.rows else hinted).add(ip)
             clients = {}
             for mac, (state, ip) in trackers.items():
                 a = state.attributes
@@ -121,10 +127,9 @@ class Inventory:
                         row.update(ip=ip, verified_ip=None, api_online=None)
                     if probe:
                         candidates.add(ip)
-                if ip and client.get("online") is True and (scan or (discover and "shelly" in str(client.get("hint","")).lower())):
-                    candidates.add(ip)
-            if scan:
-                candidates.update(scan_ips(self.settings.get("networks","")))
+                if ip and client.get("online") is True and (scan or discover) and "shelly" in str(client.get("hint","")).lower():
+                    hinted.add(ip)
+            candidates=bounded_candidates(candidates, hinted if scan or discover else (), scan_ips(self.settings.get("networks","")) if scan else ())
             if not probe and not scan and not discover:
                 candidates.clear()
             elif discover and not probe and not scan:
@@ -203,7 +208,7 @@ async def ws_inventory(hass, connection, msg):
     if not inventory:
         connection.send_error(msg["id"], "not_loaded", "Shelly Local Manager is not loaded")
         return
-    connection.send_result(msg["id"], await inventory.refresh(msg["scan"], discover=msg["scan"]) if msg["scan"] or msg["refresh"] else inventory.snapshot)
+    connection.send_result(msg["id"], await inventory.refresh(msg["scan"], discover=msg["scan"], manual=True) if msg["scan"] or msg["refresh"] else inventory.snapshot)
 
 @websocket_api.websocket_command({vol.Required("type"): "shelly_manager/blu"})
 @websocket_api.require_admin
@@ -236,7 +241,7 @@ async def ws_admin(hass, connection, msg):
         inv.admin_rows=cached_metadata(hass,inv.snapshot,inv.admin_rows)
     connection.send_result(msg["id"], {"devices":inv.admin_rows,"results":inv.admin_results,"busy":inv.admin_task is not None and not inv.admin_task.done()})
 
-@websocket_api.websocket_command({vol.Required("type"): "shelly_manager/bulk",vol.Required("action"):vol.In(["cloud_off","cloud_on","proxy_passive","firmware"]),vol.Required("macs"):vol.All([str],vol.Length(min=1,max=30)),vol.Required("confirm"):vol.In([True])})
+@websocket_api.websocket_command({vol.Required("type"): "shelly_manager/bulk",vol.Required("action"):vol.In(["cloud_off","cloud_on","proxy_passive","firmware"]),vol.Required("macs"):vol.All([str],vol.Length(min=1,max=30)),vol.Required("confirm"):vol.In([True]),vol.Optional("versions",default=dict):{str:str}})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_bulk(hass,connection,msg):
@@ -245,11 +250,15 @@ async def ws_bulk(hass,connection,msg):
         connection.send_error(msg["id"],"busy","Administration unavailable or busy")
         return
     from .admin import execute,inspect
+    macs=msg["macs"]
+    if len(set(macs))!=len(macs) or any(mac_key(mac)!=mac for mac in macs) or (msg["action"]=="firmware" and (set(msg["versions"])!=set(macs) or any(not 1<=len(v)<=128 for v in msg["versions"].values()))):
+        connection.send_error(msg["id"],"invalid_batch","Invalid devices or missing firmware version confirmation")
+        return
     async def run():
         async with inv.admin_lock:
             try:
                 async with inv.lock:
-                    inv.admin_results=await execute(hass,inv,msg["action"],msg["macs"])
+                    inv.admin_results=await execute(hass,inv,msg["action"],msg["macs"],msg["versions"])
                     affected={r["mac"] for r in inv.admin_results if "mac" in r}
                     refreshed=await inspect(hass,[r for r in inv.snapshot if r["mac"] in affected],inv.cooldown)
                     by_mac={r["mac"]:r for r in inv.admin_rows}
@@ -276,7 +285,7 @@ async def async_setup_entry(hass, entry):
     hass.data[DOMAIN] = inventory
     from homeassistant.components import panel_custom
     await panel_custom.async_register_panel(hass, frontend_url_path=DOMAIN, webcomponent_name="shelly-manager-panel",
-        sidebar_title="Shelly Local Manager", sidebar_icon="mdi:chip", module_url="/shelly_manager_panel.js?v=0.1.0-beta.8-local1", require_admin=True)
+        sidebar_title="Shelly Local Manager", sidebar_icon="mdi:chip", module_url="/shelly_manager_panel.js?v=0.1.0-rc.1", require_admin=True)
     entry.async_on_unload(async_track_time_interval(hass, inventory.tick, timedelta(seconds=30)))
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     inventory.task = hass.async_create_task(inventory.tick())

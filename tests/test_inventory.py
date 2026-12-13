@@ -31,3 +31,15 @@ class InventoryTests(unittest.TestCase):
     def test_reject_invalid_identity(self):
         for data in [[], None, {"mac":"bad","type":"SHSW-1","fw":"a"}, {"mac":"AABBCCDDEEFF","id":"other","model":"X"}]:
             self.assertIsNone(m.shelly_identity(data))
+
+    def test_malformed_identity(self):
+        base={"id":"shelly-test","mac":"AABBCCDDEEFF","model":"SNSW","gen":3,"ver":"2.2.0"}
+        for fields in ({"gen":True},{"gen":{}},{"gen":99},{"ver":{}},{"model":"<script>"},{"ver":"x"*129}):
+            self.assertIsNone(m.shelly_identity({**base,**fields}))
+        self.assertIsNotNone(m.shelly_identity(base))
+        self.assertIsNone(m.local_ip(3232235777))
+    def test_combined_scan_bound(self):
+        known=["192.168.1.2"]
+        hinted=["192.168.1.3","8.8.8.8"]
+        configured=["192.168.1.4","192.168.1.5"]
+        self.assertEqual(m.bounded_candidates(known,hinted,configured,3),{"192.168.1.2","192.168.1.3","192.168.1.4"})

@@ -9,6 +9,8 @@ def mac_key(value):
     return value if re.fullmatch(r"[0-9a-f]{12}", value) else None
 
 def local_ip(value):
+    if not isinstance(value, str):
+        return None
     try:
         ip = ipaddress.IPv4Address(value)
         return str(ip) if any(ip in ipaddress.IPv4Network(n) for n in
@@ -29,9 +31,26 @@ def shelly_identity(data):
         return None
     mac = mac_key(data.get("mac"))
     model = data.get("model") or data.get("type")
-    if not mac or not isinstance(model, str):
+    if not mac or not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._+/-]{0,79}", model):
         return None
     if not ((isinstance(data.get("id"), str) and data["id"].lower().startswith("shelly")) or
             (isinstance(data.get("type"), str) and data["type"].startswith("SH") and "fw" in data)):
         return None
-    return {"mac": mac, "model": model, "firmware": data.get("ver") or data.get("fw"), "generation": data.get("gen", 1)}
+    generation = data.get("gen", 1)
+    firmware = data.get("ver") if data.get("ver") is not None else data.get("fw")
+    if type(generation) is not int or generation not in (1, 2, 3, 4):
+        return None
+    if firmware is not None and (not isinstance(firmware, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._+/-]{0,127}", firmware)):
+        return None
+    return {"mac": mac, "model": model, "firmware": firmware, "generation": generation}
+
+def bounded_candidates(known, hinted, configured, limit=1024):
+    """Prioritize known devices, then Shelly hints, then explicitly configured scan IPs."""
+    result = set()
+    for group in (known, hinted, configured):
+        for ip in sorted({ip for value in group if (ip := local_ip(value))}):
+            if len(result) >= limit:
+                return result
+            result.add(ip)
+    return result
+

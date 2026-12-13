@@ -1,6 +1,9 @@
 # Changelog
 AI-generated documentation and code by ChatGPT; project direction by @popoval.
 
+## 0.1.0-rc.1
+AI-generated security hardening: server-side eligibility checks, firmware offer confirmation, scan bounds and throttling, stricter identity validation, privacy and security documentation. Live retest pending.
+
 ## 0.1.0-beta.8 (candidate)
 Clear batch acceptance, processing and per-device result banners, with refresh guidance and Norwegian/English status labels. Live validation pending.
 
