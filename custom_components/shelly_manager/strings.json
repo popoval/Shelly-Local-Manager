@@ -1,0 +1,35 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Shelly Local Manager",
+        "description": "You can leave the network field blank. Shelly Local Manager will still find devices through the existing Shelly integration and, if enabled, UniFi device trackers. To discover additional devices with a manual scan, enter one or more private IPv4 networks in CIDR notation (e.g. 192.168.1.0/24), separated by commas. Maximum 1024 addresses.",
+        "data": {
+          "networks": "Networks (CIDR, optional)",
+          "use_unifi": "Use UniFi device trackers"
+        }
+      }
+    },
+    "error": {
+      "invalid_networks": "Enter valid private IPv4 CIDRs, maximum 1024 addresses."
+    },
+    "abort": {
+      "already_configured": "Shelly Local Manager is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Shelly Local Manager",
+        "description": "You can leave the network field blank. Shelly Local Manager will still find devices through the existing Shelly integration and, if enabled, UniFi device trackers. To discover additional devices with a manual scan, enter one or more private IPv4 networks in CIDR notation (e.g. 192.168.1.0/24), separated by commas. Maximum 1024 addresses.",
+        "data": {
+          "networks": "Networks (CIDR, optional)",
+          "use_unifi": "Use UniFi device trackers"
+        }
+      }
+    },
+    "error": {
+      "invalid_networks": "Enter valid private IPv4 CIDRs, maximum 1024 addresses."
+    }
+  }
+}

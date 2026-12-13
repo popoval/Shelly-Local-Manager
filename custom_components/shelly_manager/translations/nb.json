@@ -1,0 +1,35 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Shelly Local Manager",
+        "description": "Du kan la nettverksfeltet stå tomt. Shelly Local Manager finner fortsatt enheter via eksisterende Shelly-integrasjon og, hvis aktivert, UniFi-enhetssporing. Oppgi ett eller flere private IPv4-nettverk i CIDR-format (f.eks. 192.168.1.0/24), separert med komma, for å finne flere enheter ved manuelt søk. Maksimalt 1024 adresser.",
+        "data": {
+          "networks": "Nettverk (CIDR, valgfritt)",
+          "use_unifi": "Bruk UniFi-enhetssporing"
+        }
+      }
+    },
+    "error": {
+      "invalid_networks": "Oppgi gyldige private IPv4-nettverk, maks 1024 adresser."
+    },
+    "abort": {
+      "already_configured": "Shelly Local Manager er allerede konfigurert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Shelly Local Manager",
+        "description": "Du kan la nettverksfeltet stå tomt. Shelly Local Manager finner fortsatt enheter via eksisterende Shelly-integrasjon og, hvis aktivert, UniFi-enhetssporing. Oppgi ett eller flere private IPv4-nettverk i CIDR-format (f.eks. 192.168.1.0/24), separert med komma, for å finne flere enheter ved manuelt søk. Maksimalt 1024 adresser.",
+        "data": {
+          "networks": "Nettverk (CIDR, valgfritt)",
+          "use_unifi": "Bruk UniFi-enhetssporing"
+        }
+      }
+    },
+    "error": {
+      "invalid_networks": "Oppgi gyldige private IPv4-nettverk, maks 1024 adresser."
+    }
+  }
+}

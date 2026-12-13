@@ -1,0 +1,25 @@
+{
+  "domain": "shelly_manager",
+  "name": "Shelly Local Manager",
+  "version": "0.1.0-beta.8",
+  "config_flow": true,
+  "documentation": "https://github.com/popoval/Shelly-Local-Manager",
+  "issue_tracker": "https://github.com/popoval/Shelly-Local-Manager/issues",
+  "codeowners": [
+    "@popoval"
+  ],
+  "iot_class": "local_polling",
+  "dependencies": [
+    "http",
+    "frontend",
+    "websocket_api",
+    "panel_custom"
+  ],
+  "after_dependencies": [
+    "shelly",
+    "unifi",
+    "bluetooth",
+    "bthome"
+  ],
+  "requirements": []
+}
